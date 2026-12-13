@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net461</TargetFramework>
+    <RootNamespace>CourseStudentRegistration</RootNamespace>
+    <AssemblyName>CourseStudentRegistration</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <FileAlignment>512</FileAlignment>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <ErrorReport>prompt</ErrorReport>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <DefineConstants>TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Supplies the .NET Framework 4.6.1 reference assemblies, so no Developer Pack is needed on the build machine -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <!-- Local database. Includes the native x86/x64 SQLite engine; nothing else to install -->
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.118" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Vazirmatn fonts are compiled into the exe, no manual font install needed -->
+    <EmbeddedResource Include="Resources\Fonts\Vazirmatn-400.ttf" LogicalName="Fonts.Vazirmatn-400.ttf" />
+    <EmbeddedResource Include="Resources\Fonts\Vazirmatn-700.ttf" LogicalName="Fonts.Vazirmatn-700.ttf" />
+    <EmbeddedResource Include="Resources\Fonts\Vazirmatn-800.ttf" LogicalName="Fonts.Vazirmatn-800.ttf" />
+    <EmbeddedResource Include="Resources\app.ico" LogicalName="App.ico" />
+  </ItemGroup>
+
+  <!-- Compile the SQLite files into the exe so the program runs as a single file (see Services/NativeLoader.cs).
+       The NuGet package holds several copies of each native file (one per .NET version folder), so exactly ONE
+       path is chosen for each (a property keeps a single value). If nothing is found, nothing is embedded and the
+       normal copy-next-to-exe loading is used. -->
+  <Target Name="EmbedSqliteRuntime" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_SqlManaged Include="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'System.Data.SQLite.dll'" />
+      <_SqlInterop Include="$(NuGetPackageRoot)stub.system.data.sqlite.core.netframework/**/SQLite.Interop.dll" />
+      <_SqlX86 Include="@(_SqlInterop)" Condition="$([System.String]::Copy('%(FullPath)').Contains('\x86\')) Or $([System.String]::Copy('%(FullPath)').Contains('/x86/'))" />
+      <_SqlX64 Include="@(_SqlInterop)" Condition="$([System.String]::Copy('%(FullPath)').Contains('\x64\')) Or $([System.String]::Copy('%(FullPath)').Contains('/x64/'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SqlManagedPath Condition="'%(_SqlManaged.FullPath)' != ''">%(_SqlManaged.FullPath)</_SqlManagedPath>
+      <_SqlX86Path Condition="'%(_SqlX86.FullPath)' != ''">%(_SqlX86.FullPath)</_SqlX86Path>
+      <_SqlX64Path Condition="'%(_SqlX64.FullPath)' != ''">%(_SqlX64.FullPath)</_SqlX64Path>
+    </PropertyGroup>
+    <ItemGroup>
+      <EmbeddedResource Include="$(_SqlManagedPath)" LogicalName="Native.System.Data.SQLite.dll" Condition="'$(_SqlManagedPath)' != ''" />
+      <EmbeddedResource Include="$(_SqlX86Path)" LogicalName="Native.x86.SQLite.Interop.dll" Condition="'$(_SqlX86Path)' != ''" />
+      <EmbeddedResource Include="$(_SqlX64Path)" LogicalName="Native.x64.SQLite.Interop.dll" Condition="'$(_SqlX64Path)' != ''" />
+    </ItemGroup>
+    <Message Importance="high" Text="Embedding SQLite: $(_SqlManagedPath) | $(_SqlX86Path) | $(_SqlX64Path)" />
+  </Target>
+
+</Project>
