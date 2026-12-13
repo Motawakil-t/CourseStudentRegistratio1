@@ -1,0 +1,66 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:        # lets you start the build by hand from the Actions tab
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    env:
+      SOLUTION: CourseStudentRegistration.sln
+      PROJECT_DIR: CourseStudentRegistration
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      # Restores Microsoft.NETFramework.ReferenceAssemblies (the .NET Framework 4.6.1 reference
+      # assemblies, so no Developer Pack is needed on the runner) and System.Data.SQLite.Core.
+      - name: Restore packages
+        run: msbuild $env:SOLUTION /t:Restore /p:Configuration=Release /p:RestorePackagesConfig=true
+
+      - name: Build (Release)
+        run: msbuild $env:SOLUTION /p:Configuration=Release /p:Platform="Any CPU" /m /v:minimal
+
+      - name: Find the executable
+        id: find
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "$env:PROJECT_DIR\bin\Release" -Recurse -Filter "CourseStudentRegistration.exe" | Select-Object -First 1
+          if (-not $exe) { throw "CourseStudentRegistration.exe was not produced" }
+          Write-Host "Executable: $($exe.FullName)"
+          "dir=$($exe.DirectoryName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Get-ChildItem $exe.DirectoryName -Recurse | Select-Object -ExpandProperty FullName
+
+      - name: Check that SQLite is embedded in the exe
+        shell: pwsh
+        run: |
+          $exe = Join-Path "${{ steps.find.outputs.dir }}" "CourseStudentRegistration.exe"
+          $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
+          foreach ($n in "Native.System.Data.SQLite.dll","Native.x86.SQLite.Interop.dll","Native.x64.SQLite.Interop.dll") {
+            if (-not $text.Contains($n)) { throw "Resource $n is not embedded in the exe" }
+          }
+          Write-Host "Embedded SQLite files found. Exe size: $((Get-Item $exe).Length) bytes"
+
+      # Single file: the exe alone runs on any Windows PC (no SQLite files, no fonts, no database install needed).
+      - name: Upload single exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: CourseManager-SingleExe
+          path: ${{ steps.find.outputs.dir }}/CourseStudentRegistration.exe
+          if-no-files-found: error
+
+      # Full folder (exe + SQLite files), kept as an alternative.
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: CourseManager-Release
+          path: ${{ steps.find.outputs.dir }}
+          if-no-files-found: error
